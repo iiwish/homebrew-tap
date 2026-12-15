@@ -1,26 +1,26 @@
 class Devlemon < Formula
   desc "The intelligent, context-aware disk cleanup tool built for developers and the AI era"
   homepage "https://github.com/iiwish/devlemon"
-  version "0.2.17"
+  version "0.3.0"
   license "MIT"
 
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/iiwish/devlemon/releases/download/v#{version}/devlemon-v#{version}-darwin-arm64.tar.gz"
-      sha256 "64626a4985793c885b8b75485f484d4f1bd19899cbc7b2499f4363781f993c23"
+      sha256 "5c98581d285c4bf85e598e05cf4ca9ac8fa8e5521d01f89107da91e6a317770b"
     else
       url "https://github.com/iiwish/devlemon/releases/download/v#{version}/devlemon-v#{version}-darwin-amd64.tar.gz"
-      sha256 "ba35ed08a54875a0d0aacc18bbec9d696cbf2914b05b18821d02c7d4700fe5bd"
+      sha256 "539d712091d4bdeaadf5bba285b62d1b2857affbcddd487b152988224f56659b"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
       url "https://github.com/iiwish/devlemon/releases/download/v#{version}/devlemon-v#{version}-linux-arm64.tar.gz"
-      sha256 "0d53c12ed80069e54cb8965bb4c7ecb0ee2cdbdbccac0b821f2e2608ec26b43f"
+      sha256 "e23b5fa7ab031d8f5540cf7ea62f43e0d323350786e5a70b1e9614c8de96cb9d"
     else
       url "https://github.com/iiwish/devlemon/releases/download/v#{version}/devlemon-v#{version}-linux-amd64.tar.gz"
-      sha256 "85eaf5227d4164d230a6593da4b6609af60bf884dbfd6453f767563e94306165"
+      sha256 "a86c203e3a330dc0bafebbeeba28c804567ecf98665d42e7f4584c807e3d27b8"
     end
   end
 
