@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repository = 'iiwish/kgdiff';
+const latest = `https://api.github.com/repos/${repository}/releases/latest`;
 const targets = [
   'aarch64-apple-darwin',
   'x86_64-apple-darwin',
@@ -18,9 +19,24 @@ const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const base = (version) => `https://github.com/${repository}/releases/download/v${version}/`;
 
+// Authenticate only the API lookup. Release assets redirect to public download hosts.
+export function requestOptions(url, token) {
+  const headers = { 'User-Agent': 'iiwish-homebrew-tap' };
+  if (url !== latest) return { headers };
+  headers.Accept = 'application/vnd.github+json';
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return { headers, redirect: 'error' };
+}
+
 async function download(url, limit) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(60000) });
-  assert(response.ok, `${url}: HTTP ${response.status}`);
+  const response = await fetch(url, {
+    ...requestOptions(url, process.env.GH_TOKEN),
+    signal: AbortSignal.timeout(60000),
+  });
+  assert(
+    response.ok,
+    `${url}: HTTP ${response.status}; rate limit remaining: ${response.headers.get('x-ratelimit-remaining') ?? 'unknown'}`,
+  );
   assert(Number(response.headers.get('content-length')) <= limit, 'Oversized download');
   const bytes = Buffer.from(await response.arrayBuffer());
   assert(bytes.length && bytes.length <= limit, 'Unexpected download size');
@@ -81,9 +97,7 @@ export async function candidate(current, release, read = download) {
 
 async function main() {
   const current = readFileSync(formulaPath, 'utf8');
-  const release = JSON.parse(
-    await download(`https://api.github.com/repos/${repository}/releases/latest`, 1024 * 1024),
-  );
+  const release = JSON.parse(await download(latest, 1024 * 1024));
   const { version, next, digest, changed } = await candidate(current, release);
   const expected = process.env.EXPECTED_DIGEST;
   if (expected) assert.equal(digest, expected, 'Release changed after planning; retry sync');

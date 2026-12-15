@@ -26,6 +26,10 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: node --test scripts/sync-kgdiff.test.mjs
+      - name: Verify access to the live release without writing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/sync-kgdiff.mjs
 
   install:
     needs: validate
@@ -49,6 +53,7 @@ jobs:
       - name: Reproduce the planned formula
         if: inputs.candidate != ''
         env:
+          GH_TOKEN: ${{ github.token }}
           EXPECTED_DIGEST: ${{ inputs.candidate }}
         run: node scripts/sync-kgdiff.mjs --write
       - name: Install from the tap and verify the linked CLI
