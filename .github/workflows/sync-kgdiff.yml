@@ -1,0 +1,72 @@
+name: Sync kgdiff
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      verify_install:
+        description: Also run macOS and Linux installs when already current
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+concurrency:
+  group: sync-kgdiff
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'iiwish/homebrew-tap' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+      digest: ${{ steps.check.outputs.digest }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: check
+        run: node scripts/sync-kgdiff.mjs
+
+  # A push with GITHUB_TOKEN does not trigger push CI. Test the exact candidate first.
+  test:
+    needs: plan
+    if: needs.plan.outputs.changed == 'true' || inputs.verify_install
+    uses: ./.github/workflows/ci.yml
+    with:
+      candidate: ${{ needs.plan.outputs.digest }}
+
+  publish:
+    needs: [plan, test]
+    if: needs.plan.outputs.changed == 'true' && needs.test.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Revalidate the release and update only kgdiff
+        env:
+          EXPECTED_DIGEST: ${{ needs.plan.outputs.digest }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/sync-kgdiff.mjs --write
+          if git diff --quiet -- Formula/kgdiff.rb; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "kgdiff $VERSION" -- Formula/kgdiff.rb
+          git push origin HEAD:refs/heads/main
