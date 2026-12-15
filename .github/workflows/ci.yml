@@ -1,0 +1,79 @@
+name: kgdiff CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+    inputs:
+      candidate:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node --test scripts/sync-kgdiff.test.mjs
+
+  install:
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Reproduce the planned formula
+        if: inputs.candidate != ''
+        env:
+          EXPECTED_DIGEST: ${{ inputs.candidate }}
+        run: node scripts/sync-kgdiff.mjs --write
+      - name: Install from the tap and verify the linked CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          fi
+          brew tap iiwish/tap
+          tap="$(brew --repository iiwish/tap)"
+          # Only a PR or a pending upgrade needs a local overlay on this disposable runner.
+          if ! cmp -s Formula/kgdiff.rb "$tap/Formula/kgdiff.rb"; then
+            cp Formula/kgdiff.rb "$tap/Formula/kgdiff.rb"
+          fi
+          if brew help trust >/dev/null 2>&1; then
+            brew trust --formula iiwish/tap/kgdiff
+          fi
+          brew install iiwish/tap/kgdiff
+          version=$(sed -n 's/^  version "\(.*\)"$/\1/p' Formula/kgdiff.rb)
+          test -n "$version"
+          brew list --versions iiwish/tap/kgdiff
+          test "$(command -v kgdiff)" = "$(brew --prefix)/bin/kgdiff"
+          test "$(kgdiff --version)" = "kgdiff $version"
+          kgdiff --version
+          printf '%s\n' '{"nodes":[{"id":"a"}],"edges":[]}' > "$RUNNER_TEMP/before.json"
+          printf '%s\n' '{"nodes":[{"id":"a"},{"id":"b"}],"edges":[]}' > "$RUNNER_TEMP/after.json"
+          kgdiff "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" --json /dev/null --delta /dev/null --quiet
