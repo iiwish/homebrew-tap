@@ -2,7 +2,21 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { candidate } from './sync-kgdiff.mjs';
+import { candidate, requestOptions } from './sync-kgdiff.mjs';
+
+test('the workflow token stays on the exact metadata endpoint, never a redirect or asset', () => {
+  const api = 'https://api.github.com/repos/iiwish/kgdiff/releases/latest';
+  const opts = requestOptions(api, 'test-only');
+  assert.equal(opts.headers.Authorization, 'Bearer test-only');
+  assert.equal(opts.redirect, 'error');
+  assert(!requestOptions(api).headers.Authorization);
+  for (const url of [
+    api + '/other',
+    'https://github.com/iiwish/kgdiff/releases/download/v0.12.8/sha256.sum',
+  ]) {
+    assert(!requestOptions(url, 'test-only').headers.Authorization);
+  }
+});
 
 const current = readFileSync(new URL('../Formula/kgdiff.rb', import.meta.url), 'utf8');
 const previous = current.match(/^  version "([^"]+)"$/m)[1];
